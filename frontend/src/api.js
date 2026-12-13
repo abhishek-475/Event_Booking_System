@@ -18,7 +18,14 @@ async function request(method, url, body) {
     });
 
     if (res.status === 204) return null;
-    const data = await res.json().catch(() => ({}));
+
+    let data;
+    try {
+        data = await res.json();
+    } catch {
+        throw new Error("The server did not return JSON. Is the backend running?");
+    }
+
     if (!res.ok) throw new Error(data.error || "Something went wrong");
     return data;
 }
@@ -26,4 +33,12 @@ async function request(method, url, body) {
 export const api = {
     register: (body) => request("POST", "/api/auth/register", body),
     login: (body) => request("POST", "/api/auth/login", body),
+    events: (query = "") => request("GET", `/api/events/search?${query}`),
+    createEvent: (body) => request("POST", "/api/events", body),
+    updateEvent: (id, body) => request("PUT", `/api/events/${id}`, body),
+    deleteEvent: (id) => request("DELETE", `/api/events/${id}`),
+    addSeats: (id, seats) => request("POST", `/api/events/${id}/add-seats`, { seats }),
+    book: (id, tickets) => request("POST", `/api/events/${id}/book`, { tickets }),
+    myBookings: () => request("GET", "/api/bookings/me"),
+    cancel: (id) => request("POST", `/api/bookings/${id}/cancel`),
 };
