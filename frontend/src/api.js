@@ -26,6 +26,12 @@ async function request(method, url, body) {
         throw new Error("The server did not return JSON. Is the backend running?");
     }
 
+    if (res.status === 401 && token) {
+        // The saved login is no longer valid, so sign out and show the login page.
+        setToken(null);
+        localStorage.removeItem("user");
+        window.location.reload();
+    }
     if (!res.ok) throw new Error(data.error || "Something went wrong");
     return data;
 }
