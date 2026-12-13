@@ -37,6 +37,19 @@ function createApp(config) {
         res.json(await events.search(req.query));
     });
 
+    app.put("/api/events/:id", protect, requireAdmin, async (req, res) => {
+        res.json(await events.update(req.params.id, req.body));
+    });
+
+    app.delete("/api/events/:id", protect, requireAdmin, async (req, res) => {
+        await events.remove(req.params.id);
+        res.status(204).end();
+    });
+
+    app.post("/api/events/:id/add-seats", protect, requireAdmin, async (req, res) => {
+        res.json(await events.addSeats(req.params.id, req.body));
+    });
+
     // --- Central error handling (must stay LAST) ---
     app.use((err, req, res, next) => {
         if (err instanceof AppError) return res.status(err.status).json({ error: err.message });

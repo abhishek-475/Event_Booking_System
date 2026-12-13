@@ -1,11 +1,23 @@
+const { z } = require("zod");
 const Event = require("../models/Event");
 const { eventSchema } = require("../validation/eventSchemas");
 const { AppError } = require("../errors");
+const { validId } = require("../ids");
+
+const seatsSchema = z.object({
+    seats: z.number().int().min(1, "seats must be a whole number of at least 1"),
+});
 
 /** Escapes regex special characters so user text is matched literally. */
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 class EventService {
+    async #findOrFail(id) {
+        const event = await Event.findById(validId(id));
+        if (!event) throw new AppError(404, "Event not found");
+        return event;
+    }
+
     async create(input) {
         const data = eventSchema.parse(input);
         try {
@@ -53,6 +65,39 @@ class EventService {
         if (filters.to) query.startsAt.$lte = toDate(filters.to);
 
         return Event.find(query).sort({ startsAt: 1 });
+    }
+
+    async update(id, input) {
+        const event = await this.#findOrFail(id);
+        const changes = eventSchema.partial().parse(input);
+        if (changes.startsAt) changes.startsAt = new Date(changes.startsAt);
+        event.set(changes);
+        try {
+            return await event.save();
+        } catch (err) {
+            if (err.code === 11000) {
+                throw new AppError(409, `Event code "${changes.code}" already exists`);
+            }
+            throw err;
+        }
+    }
+
+    async remove(id) {
+        const event = await this.#findOrFail(id);
+        await event.deleteOne();
+    }
+
+    async addSeats(id, input) {
+        const { seats } = seatsSchema.parse(input);
+        validId(id);
+        // $inc is atomic, so two admins adding seats at once cannot lose an update.
+        const event = await Event.findByIdAndUpdate(
+            id,
+            { $inc: { seatsAvailable: seats } },
+            { new: true }
+        );
+        if (!event) throw new AppError(404, "Event not found");
+        return event;
     }
 }
 
