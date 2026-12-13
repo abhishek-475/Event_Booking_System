@@ -32,6 +32,11 @@ function createApp(config) {
         res.json(await events.listUpcoming());
     });
 
+    // Keep "/search" above any route that has ":id" in it.
+    app.get("/api/events/search", protect, async (req, res) => {
+        res.json(await events.search(req.query));
+    });
+
     // --- Central error handling (must stay LAST) ---
     app.use((err, req, res, next) => {
         if (err instanceof AppError) return res.status(err.status).json({ error: err.message });
