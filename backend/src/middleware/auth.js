@@ -16,4 +16,12 @@ const authenticate = (secret) => (req, res, next) => {
     }
 };
 
-module.exports = { authenticate };
+/** Must run after authenticate(). */
+const requireAdmin = (req, res, next) => {
+    if (req.user?.role !== "admin") {
+        return next(new AppError(403, "Admin access required"));
+    }
+    next();
+};
+
+module.exports = { authenticate, requireAdmin };

@@ -1,8 +1,9 @@
 const express = require("express");
-const { AuthService } = require("./services/authService");
 const { ZodError } = require("zod");
 const { AppError } = require("./errors");
-const { authenticate } = require("./middleware/auth");
+const { authenticate, requireAdmin } = require("./middleware/auth");
+const { AuthService } = require("./services/authService");
+const { EventService } = require("./services/eventService");
 
 /** Builds the Express app. Taking config as a parameter lets tests pass their own values. */
 function createApp(config) {
@@ -10,6 +11,7 @@ function createApp(config) {
     app.use(express.json());
 
     const auth = new AuthService(config);
+    const events = new EventService();
     const protect = authenticate(config.jwtSecret);
 
     // --- Auth ---
@@ -22,9 +24,12 @@ function createApp(config) {
     });
 
     // --- Events ---
-    // Placeholder so the middleware has a route to protect. We'll replace it with the real events list later.
+    app.post("/api/events", protect, requireAdmin, async (req, res) => {
+        res.status(201).json(await events.create(req.body));
+    });
+
     app.get("/api/events", protect, async (req, res) => {
-        res.json([]);
+        res.json(await events.listUpcoming());
     });
 
     // --- Central error handling (must stay LAST) ---

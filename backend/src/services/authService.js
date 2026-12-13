@@ -15,10 +15,12 @@ class AuthService {
             throw new AppError(409, "Email is already registered");
         }
         const passwordHash = await bcrypt.hash(data.password, 10);
+        const role = this.config.adminEmail?.toLowerCase() === data.email ? "admin" : "user";
         const user = await User.create({
             name: data.name,
             email: data.email,
             passwordHash,
+            role,
         });
         return { id: user.id, name: user.name, email: user.email, role: user.role };
     }
