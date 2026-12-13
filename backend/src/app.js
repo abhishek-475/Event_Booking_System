@@ -28,7 +28,9 @@ function createApp(config) {
     app.post("/api/auth/login", async (req, res) => {
         res.json(await auth.login(req.body));
     });
-
+    app.post("/api/auth/login", async (req, res) => {
+        res.json(await auth.login(req.body));
+    });
     return app;
 }
 
