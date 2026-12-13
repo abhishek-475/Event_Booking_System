@@ -57,6 +57,15 @@ function createApp(config) {
         res.status(201).json(booking);
     });
 
+    // --- Bookings ---
+    app.get("/api/bookings/me", protect, async (req, res) => {
+        res.json(await bookings.listForUser(req.user.id));
+    });
+
+    app.post("/api/bookings/:id/cancel", protect, async (req, res) => {
+        res.json(await bookings.cancel(req.user.id, req.params.id));
+    });
+
     // --- Central error handling (must stay LAST) ---
     app.use((err, req, res, next) => {
         if (err instanceof AppError) return res.status(err.status).json({ error: err.message });

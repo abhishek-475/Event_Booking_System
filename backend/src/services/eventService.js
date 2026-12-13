@@ -1,5 +1,6 @@
 const { z } = require("zod");
 const Event = require("../models/Event");
+const Booking = require("../models/Booking");
 const { eventSchema } = require("../validation/eventSchemas");
 const { AppError } = require("../errors");
 const { validId } = require("../ids");
@@ -82,8 +83,10 @@ class EventService {
         }
     }
 
+    /** Deletes the event and all of its bookings, so nothing is left orphaned. */
     async remove(id) {
         const event = await this.#findOrFail(id);
+        await Booking.deleteMany({ event: event._id });
         await event.deleteOne();
     }
 
