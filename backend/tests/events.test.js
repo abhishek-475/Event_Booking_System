@@ -119,4 +119,89 @@ describe("Events", () => {
     it("treats special characters in the search text literally", async () => {
         expect(await searchCodes("name=.*")).toEqual([]);
     });
+
+    const auth = (token) => ({ Authorization: `Bearer ${token}` });
+
+    const idOf = async (code) => {
+        const res = await request(app).get("/api/events").set(auth(userToken));
+        return res.body.find((e) => e.code === code).id;
+    };
+
+    it("lets an admin update only the fields sent", async () => {
+        const id = await idOf("EVT-1");
+        const res = await request(app)
+            .put(`/api/events/${id}`)
+            .set(auth(adminToken))
+            .send({ price: 650 });
+        expect(res.status).toBe(200);
+        expect(res.body.price).toBe(650);
+        expect(res.body.name).toBe("Rock Night");
+    });
+
+    it("forbids a normal user from updating with 403", async () => {
+        const id = await idOf("EVT-1");
+        const res = await request(app)
+            .put(`/api/events/${id}`)
+            .set(auth(userToken))
+            .send({ price: 1 });
+        expect(res.status).toBe(403);
+    });
+
+    it("rejects updating to an existing code with 409", async () => {
+        const id = await idOf("EVT-1");
+        const res = await request(app)
+            .put(`/api/events/${id}`)
+            .set(auth(adminToken))
+            .send({ code: "EVT-2" });
+        expect(res.status).toBe(409);
+    });
+
+    it("allows an update that keeps the same code", async () => {
+        const id = await idOf("EVT-1");
+        const res = await request(app)
+            .put(`/api/events/${id}`)
+            .set(auth(adminToken))
+            .send({ code: "EVT-1", venue: "New Arena" });
+        expect(res.status).toBe(200);
+    });
+
+    it("returns 404 for a missing event and 400 for a bad id", async () => {
+        const missing = "64b7f0f2a1b2c3d4e5f60718";
+        const a = await request(app)
+            .put(`/api/events/${missing}`)
+            .set(auth(adminToken))
+            .send({ price: 1 });
+        const b = await request(app)
+            .put("/api/events/abc")
+            .set(auth(adminToken))
+            .send({ price: 1 });
+        expect(a.status).toBe(404);
+        expect(b.status).toBe(400);
+    });
+
+    it("adds seats (admin only, positive whole number)", async () => {
+        const id = await idOf("EVT-1");
+        const url = `/api/events/${id}/add-seats`;
+        const forbidden = await request(app).post(url).set(auth(userToken)).send({ seats: 5 });
+        expect(forbidden.status).toBe(403);
+
+        const ok = await request(app).post(url).set(auth(adminToken)).send({ seats: 50 });
+        expect(ok.status).toBe(200);
+        expect(ok.body.seatsAvailable).toBe(150);
+
+        const zero = await request(app).post(url).set(auth(adminToken)).send({ seats: 0 });
+        expect(zero.status).toBe(400);
+    });
+
+    it("deletes an event (admin only)", async () => {
+        const id = await idOf("EVT-3");
+        const byUser = await request(app).delete(`/api/events/${id}`).set(auth(userToken));
+        expect(byUser.status).toBe(403);
+
+        const ok = await request(app).delete(`/api/events/${id}`).set(auth(adminToken));
+        expect(ok.status).toBe(204);
+
+        const again = await request(app).delete(`/api/events/${id}`).set(auth(adminToken));
+        expect(again.status).toBe(404);
+    });
 });
