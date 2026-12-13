@@ -82,4 +82,41 @@ describe("Events", () => {
         expect(res.status).toBe(200);
         expect(res.body.map((e) => e.code)).toEqual(["EVT-1", "EVT-2"]);
     });
+
+    const searchCodes = async (query) => {
+        const res = await request(app)
+            .get(`/api/events/search?${query}`)
+            .set("Authorization", `Bearer ${userToken}`);
+        expect(res.status).toBe(200);
+        return res.body.map((e) => e.code);
+    };
+
+    it("searches by name, ignoring case", async () => {
+        expect(await searchCodes("name=tech")).toEqual(["EVT-2"]);
+    });
+
+    it("searches by venue", async () => {
+        const codes = await searchCodes("venue=arena");
+        expect(codes).toEqual(["EVT-1", "EVT-2"]);
+    });
+
+    it("searches by category", async () => {
+        const codes = await searchCodes("category=Concert");
+        expect(codes).toEqual(["EVT-1", "EVT-2"]);
+    });
+
+    it("searches by price range", async () => {
+        await createEvent(validEvent({ code: "EVT-3", name: "Expo", category: "conference", price: 1500, startsAt: inDays(30) }));
+        expect(await searchCodes("minPrice=1000&maxPrice=2000")).toEqual(["EVT-3"]);
+    });
+
+    it("searches by date range", async () => {
+        const from = encodeURIComponent(inDays(15));
+        const to = encodeURIComponent(inDays(25));
+        expect(await searchCodes(`from=${from}&to=${to}`)).toEqual(["EVT-2"]);
+    });
+
+    it("treats special characters in the search text literally", async () => {
+        expect(await searchCodes("name=.*")).toEqual([]);
+    });
 });
