@@ -1,8 +1,9 @@
+require("dotenv").config({ quiet: true });
 const mongoose = require("mongoose");
 const request = require("supertest");
 const { createApp } = require("../src/app");
 
-const MONGO_URL = process.env.MONGO_URL;
+const MONGO_URL = process.env.MONGO_URL || "mongodb://127.0.0.1:27017";
 
 describe("Auth", () => {
     let app;
