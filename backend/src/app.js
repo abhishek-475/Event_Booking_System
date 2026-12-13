@@ -4,6 +4,7 @@ const { AppError } = require("./errors");
 const { authenticate, requireAdmin } = require("./middleware/auth");
 const { AuthService } = require("./services/authService");
 const { EventService } = require("./services/eventService");
+const { BookingService } = require("./services/bookingService");
 
 /** Builds the Express app. Taking config as a parameter lets tests pass their own values. */
 function createApp(config) {
@@ -12,6 +13,7 @@ function createApp(config) {
 
     const auth = new AuthService(config);
     const events = new EventService();
+    const bookings = new BookingService();
     const protect = authenticate(config.jwtSecret);
 
     // --- Auth ---
@@ -48,6 +50,11 @@ function createApp(config) {
 
     app.post("/api/events/:id/add-seats", protect, requireAdmin, async (req, res) => {
         res.json(await events.addSeats(req.params.id, req.body));
+    });
+
+    app.post("/api/events/:id/book", protect, async (req, res) => {
+        const booking = await bookings.book(req.user.id, req.params.id, req.body?.tickets);
+        res.status(201).json(booking);
     });
 
     // --- Central error handling (must stay LAST) ---
