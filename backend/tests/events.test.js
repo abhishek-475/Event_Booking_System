@@ -1,0 +1,85 @@
+require("dotenv").config({ quiet: true });
+const mongoose = require("mongoose");
+const request = require("supertest");
+const { createApp } = require("../src/app");
+
+const MONGO_URL = process.env.MONGO_URL || "mongodb://127.0.0.1:27017";
+const ADMIN_EMAIL = "admin@test.com";
+
+const inDays = (d) => new Date(Date.now() + d * 86400000).toISOString();
+
+const validEvent = (overrides = {}) => ({
+    code: "EVT-1",
+    name: "Rock Night",
+    venue: "City Arena",
+    category: "concert",
+    startsAt: inDays(10),
+    price: 500,
+    seatsAvailable: 100,
+    ...overrides,
+});
+
+describe("Events", () => {
+    let app, adminToken, userToken;
+
+    const registerAndLogin = async (email) => {
+        await request(app).post("/api/auth/register").send({ name: "Tester", email, password: "secret123" });
+        const res = await request(app).post("/api/auth/login").send({ email, password: "secret123" });
+        return res.body;
+    };
+
+    const createEvent = (body, token = adminToken) =>
+        request(app).post("/api/events").set("Authorization", `Bearer ${token}`).send(body);
+
+    beforeAll(async () => {
+        await mongoose.connect(MONGO_URL, {
+            dbName: `tickethub_test_${Date.now()}`,
+            serverSelectionTimeoutMS: 5000,
+        });
+        app = createApp({ jwtSecret: "test-secret", adminEmail: ADMIN_EMAIL });
+        adminToken = (await registerAndLogin(ADMIN_EMAIL)).token;
+        userToken = (await registerAndLogin("user@test.com")).token;
+    });
+
+    afterAll(async () => {
+        await mongoose.connection.dropDatabase();
+        await mongoose.disconnect();
+    });
+
+    it("gives the configured admin email the admin role", async () => {
+        const res = await request(app).post("/api/auth/login").send({ email: ADMIN_EMAIL, password: "secret123" });
+        expect(res.body.user.role).toBe("admin");
+    });
+
+    it("lets an admin create an event", async () => {
+        const res = await createEvent(validEvent());
+        expect(res.status).toBe(201);
+        expect(res.body.code).toBe("EVT-1");
+        expect(res.body.id).toBeDefined();
+    });
+
+    it("forbids a normal user from creating events with 403", async () => {
+        const res = await createEvent(validEvent({ code: "EVT-X" }), userToken);
+        expect(res.status).toBe(403);
+    });
+
+    it("rejects a duplicate event code with 409", async () => {
+        const res = await createEvent(validEvent());
+        expect(res.status).toBe(409);
+    });
+
+    it("rejects invalid event data with 400", async () => {
+        const res = await createEvent(validEvent({ code: "BAD", price: -5 }));
+        expect(res.status).toBe(400);
+    });
+
+    it("lists only upcoming events, soonest first", async () => {
+        await createEvent(validEvent({ code: "PAST", name: "Old Show", startsAt: inDays(-3) }));
+        await createEvent(validEvent({ code: "EVT-2", name: "Tech Conf", startsAt: inDays(20) }));
+
+        const res = await request(app).get("/api/events").set("Authorization", `Bearer ${userToken}`);
+
+        expect(res.status).toBe(200);
+        expect(res.body.map((e) => e.code)).toEqual(["EVT-1", "EVT-2"]);
+    });
+});
